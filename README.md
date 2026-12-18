@@ -1,4 +1,4 @@
-# 圆桌密令 · 星夜版
+# 圆桌密令
 
 [打开游戏大厅](https://caolexing-creator.github.io/roundtable-night/) · [浏览立体人物](https://caolexing-creator.github.io/roundtable-night/?view=court)
 

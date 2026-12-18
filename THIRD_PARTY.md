@@ -41,7 +41,7 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 For more information, please refer to <https://unlicense.org>
 
-## 星夜版的字形与图标
+## 圆桌密令的字形与图标
 
 - [Pixelarticons 2.4.2](https://github.com/halfmage/pixelarticons) 由 Gerrit Halfmann 创作，遵循 [MIT 许可](licenses/Pixelarticons-LICENSE.txt)。选用路径以本地 `vendor/icons.js` 提供，按操作语义重新命名。
 - [Jersey 10](https://github.com/scfried/soft-type-jersey) 由 The Soft Type Project Authors 创作，遵循 [SIL OFL 1.1](licenses/Jersey-LICENSE.txt)。数字使用 @fontsource/jersey-10 5.3.1 的 Latin WOFF2 版本。
