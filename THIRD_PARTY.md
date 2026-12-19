@@ -1,5 +1,7 @@
 # 网页版所用的开源代码
 
+对局棋盘使用 Three.js 0.180.0，在本地渲染项目自己的模型。浏览器所需模块已随网站提供。用 three@0.180.0 和 esbuild@0.28.2 执行 `node web/tools/three.cjs` 即可重建。见 [Three.js MIT 许可](licenses/Three-LICENSE.txt)。
+
 网页本地提供 [OGL 1.0.11](https://github.com/oframe/ogl) 的 Renderer、Geometry、Mesh 和 Program 及其依赖，遵循 [Unlicense](https://github.com/oframe/ogl#unlicense)。发布文件是 `public/vendor/ogl.min.js`。本文保留完整许可声明。
 
 需要重建时，在临时目录安装 `ogl@1.0.11` 与 `esbuild@0.28.2`。新建 `gallery.mjs`，导出四个类，然后执行打包命令。日常启动不需要 npm 或任何外部站点。
