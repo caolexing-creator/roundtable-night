@@ -14,7 +14,9 @@ async function database() {
   sqlite.exec(await readFile('./drizzle/0000_rooms.sql', 'utf8'))
   // Reproduce the async boundary of a D1 round-trip to exercise races.
   const db = {
+    queries: 0,
     prepare(sql) {
+      this.queries++
       const stmt = sqlite.prepare(sql)
       return {
         bind(...params) {
@@ -131,6 +133,7 @@ test(
       assert.equal(start.phase, 'count')
       for (let seq = 1; seq <= 19; ++seq) {
         time += 225
+        const queries = db.queries
         const frames = await Promise.all(
           seats.map(({ token }) =>
             send('sync', {
@@ -142,6 +145,11 @@ test(
             }),
           ),
         )
+        assert.equal(
+          db.queries - queries,
+          10,
+          'five simultaneous inputs take exactly five reads and five writes',
+        )
         assert.ok(frames.every((p) => p.ack === seq && !p.token && !p.roster))
         assert.equal(new Set(frames.map((p) => p.me.id)).size, 5)
         for (const frame of frames) assert.deepEqual(frame.actors, frames[0].actors)
@@ -150,6 +158,36 @@ test(
           assert.ok(frames.every((p) => p.events.filter((e) => e.type === 'roll').length === 5))
         }
       }
+      // An urgent action can overtake an older movement poll for the same seat.
+      const raced = await Promise.all(
+        [21, 20, 21].map((seq, i) =>
+          send('sync', {
+            code,
+            token: host.token,
+            round: start.round,
+            seq,
+            input: { x: i === 0 ? -1 : 1, shot: 1, ignored: 'discard' },
+          }),
+        ),
+      )
+      assert.equal(raced.at(-1).ack, 21)
+      const readBack = async () =>
+        JSON.parse((await db.prepare('SELECT body FROM toy_rooms WHERE code=?').bind(code).first()).body)
+      const after = await readBack()
+      assert.equal(after.players[0].input.x, -1)
+      assert.equal(after.players[0].input.ignored, undefined)
+      assert.ok(after.players.slice(1).every((p) => p.seq === 19 && p.input.shot === 0))
+      const late = await send('sync', {
+        code,
+        token: host.token,
+        round: start.round,
+        seq: 19,
+        input: { x: 1 },
+      })
+      assert.equal(late.ack, 21)
+      assert.equal(late.revision, after.rev)
+      await assert.rejects(send('sync', { code, round: start.round, seq: 30, token: 'unseated' }), /lost/)
+      assert.deepEqual(await readBack(), after)
       const first = await send('create', { game: 'carry', count: 5, name: '前端' })
       const second = await send('join', { code: first.code, name: '后端' })
       assert.notEqual(first.code, code)

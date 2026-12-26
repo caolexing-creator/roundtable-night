@@ -269,7 +269,7 @@ export class Stage {
     tracer.position.copy(a).lerp(b, 0.5)
     tracer.scale.set(0.024, 0.024, a.distanceTo(b))
     tracer.lookAt(b)
-    this.fx.push({ m: tracer, life: 0.125, max: 0.125 })
+    this.fx.push({ m: tracer, life: 0.125, max: 0.125, fresh: true })
     this.burst(a, 6, 0xffe29b, 0.15)
     if (e.result === 'toy') {
       // A spray of mismatched clockwork parts marks a dud.
@@ -296,6 +296,12 @@ export class Stage {
   updateFX(dt) {
     for (let j = this.fx.length - 1; j >= 0; j--) {
       const f = this.fx[j]
+      // Input and drawing may be a frame apart. Always present the muzzle
+      // tracer once at full strength, including on a slow phone.
+      if (f.fresh) {
+        f.fresh = false
+        continue
+      }
       f.life -= dt
       if (f.life <= 0) {
         f.m.removeFromParent()

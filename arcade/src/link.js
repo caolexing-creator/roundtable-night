@@ -72,6 +72,8 @@ export class Link {
     this.sent = 0
     this.op = null
     this.latency = 0
+    this.inFlight = 0
+    this.mutating = false
     this.lastInput = {}
     this.code = null
     this.closed = false
@@ -138,6 +140,7 @@ export class Link {
     )
       return
     this.revision = p.revision
+    this.seq = Math.max(this.seq, p.ack ?? 0)
     if (p.round !== this.round) {
       this.lastInput = {}
       this.op = null
@@ -224,26 +227,32 @@ export class Link {
       }
       return
     }
-    if (this.busy) {
+    // One new input may pass a slow HTTP poll. Never pipeline lobby actions,
+    // ready votes or the offline host. Revisions make late responses harmless.
+    const live = !file && !this.op && !this.mutating && this.phase === 'live'
+    if (this.inFlight && (!live || this.inFlight >= 2 || (!urgent && now() - this.sent < 110))) {
       if (urgent) this.flushAgain = true
       return
     }
     if (this.info.ws && this.ws?.readyState === 0 && now() - this.last < 380) return
     if (!urgent && now() - this.sent < (file ? 26 : 65)) return
-    this.busy = true
+    this.inFlight++
+    const body = this.body()
+    this.mutating = body.op !== 'sync'
     this.sent = now()
     const start = now()
-    this.request(this.body(), 3500)
+    this.request(body, 3500)
       .then((p) => {
         this.latency = this.latency ? 0.65 * this.latency + 0.35 * (now() - start) : now() - start
-        if (!this.up) this.update(p)
+        if (!this.up && (!p.error || body.seq >= this.seq || this.mutating)) this.update(p)
       })
       .catch((e) => {
         if (e.message === 'local' && !this.closed) this.error('local')
-        else this.sent = now() + 500
+        else if (body.seq >= this.seq) this.sent = now() + 500
       })
       .finally(() => {
-        this.busy = false
+        this.inFlight--
+        if (body.op !== 'sync') this.mutating = false
         if (this.flushAgain) {
           this.flushAgain = false
           this.pump(true)

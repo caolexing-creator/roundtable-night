@@ -185,6 +185,30 @@ test('a short pan cannot reveal the fox, even if the finger returns to the same 
   assert.equal(ctl.yaw, yaw)
 })
 
+test('each roll stores its world direction independently of movement and look updates', (t) => {
+  const { ctl, key, touch } = setup(t)
+  assert.equal(ctl.input().rollDir, null)
+  ctl.yaw = Math.PI / 2
+  key('KeyD')
+  key('Space')
+  key('Space', false)
+  key('KeyD', false)
+  ctl.yaw = 0
+  key('KeyW')
+  assert.equal(ctl.input().z, -1)
+  assert.ok(Math.abs(ctl.input().rollDir - Math.PI) < 1e-9)
+  key('KeyW', false)
+  touch('joystick', 'pointerdown', 7, 1, 50)
+  touch('dodge', 'pointerdown', 8)
+  touch('joystick', 'pointerup', 7)
+  assert.equal(ctl.input().rollDir, -Math.PI / 2)
+  ctl.yaw = 0.64
+  key('Space')
+  assert.equal(ctl.input().rollDir, 0.64)
+  ctl.reset(0)
+  assert.equal(ctl.input().rollDir, null)
+})
+
 test('thumb movement and trigger aiming are independent, cancelled touches release both', (t) => {
   const { ctl, touch } = setup(t)
   touch('joystick', 'pointerdown', 2, 50, 5)

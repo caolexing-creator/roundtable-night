@@ -23,6 +23,7 @@ export class Controls {
     this.yaw = yaw
     this.pitch = -0.157
     this.roll = snapshot.roll || 0
+    this.rollDir = null
     this.shot = snapshot.shot || 0
     this.hide = snapshot.hide || 0
     this.act = snapshot.act || 0
@@ -109,6 +110,11 @@ export class Controls {
     this.onEvent()
   }
   tumble() {
+    // Keep the direction with the press until it reaches the room, even if
+    // the player releases the key or turns the camera between two polls.
+    const { x, z, face } = this.input()
+    const direction = Math.hypot(x, z) > 0.12 ? yawTo(x, z) : face
+    this.rollDir = Number.isFinite(direction) ? direction : null
     this.observeMode(false)
     this.aim = false
     this.sleep = false
@@ -486,6 +492,7 @@ export class Controls {
       held: this.held,
       shot: this.shot,
       roll: this.roll,
+      rollDir: this.rollDir,
       hide: this.hide,
       act: this.act,
       blend: this.blend,

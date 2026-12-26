@@ -76,6 +76,7 @@ export function readInput(p = {}) {
     held: !!p.held,
     sleep: !!p.sleep,
     roll: counter(p.roll),
+    rollDir: Number.isFinite(p.rollDir) ? wrap(num(p.rollDir, 1e6)) : null,
     shot: counter(p.shot),
     hide: counter(p.hide),
     act: counter(p.act),
@@ -489,6 +490,8 @@ function moveBody(g, a, p, i, dt, boxes) {
   moveOut(a, boxes)
 }
 const combatIntent = (p, i) => i.aim || i.held || i.shot !== p.shot || i.roll !== p.roll
+const rollHeading = (i) =>
+  Number.isFinite(i.rollDir) ? i.rollDir : Math.hypot(i.x, i.z) > 0.12 ? yawTo(i.x, i.z) : i.face
 const manualAct = (count) => [SALUTE, SNEEZE, DOZE][(count - 1) % 3] || SALUTE
 // Local-only presentation between authoritative samples. Reuse collision,
 // steering, stride timing and roll displacement. HP, ammo, hit tests and
@@ -532,7 +535,7 @@ export function predictBody(source, p, input, t, elapsed, actionAge) {
   const earlyRoll =
     input.roll !== p.roll && p.charges > 0 && t >= source.rollEnd + 0.12 && actionAge.roll < 0.49
   if (earlyRoll) {
-    a.rollDir = Math.hypot(input.x, input.z) > 0.12 ? yawTo(input.x, input.z) : input.face
+    a.rollDir = rollHeading(input)
     a.rollEnd = t + ROLL
     a.armedRoll = source.mode === GUN
     lead = Math.max(0.002, actionAge.roll)
@@ -628,7 +631,7 @@ function action(g, p, a, i, dt, cue) {
     if (p.charges > 0 && t >= a.rollEnd + 0.12 && t >= a.stun) {
       p.charges--
       if (p.charges === 1) p.nextCharge = t + 3.5
-      a.rollDir = Math.hypot(i.x, i.z) > 0.12 ? yawTo(i.x, i.z) : i.face
+      a.rollDir = rollHeading(i)
       a.armedRoll = p.holster > t || a.mode === GUN
       a.rollEnd = t + ROLL
       p.pending = 0
