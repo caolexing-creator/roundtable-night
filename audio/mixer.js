@@ -1,6 +1,6 @@
-import { renderCue } from "./effects.js";
-import { slices, sampleRate } from "./slices.js";
-import { fade, playScore } from "./score.js";
+import { renderCue } from "./effects.js?v=2";
+import { slices, sampleRate, avalonSlices } from "./slices.js?v=2";
+import { fade, playScore, pulseName } from "./score.js?v=2";
 
 const accent = new Set([
   "start", "yourTurn", "vote", "approved", "rejected", "mission", "crest", "dim",
@@ -9,7 +9,9 @@ const accent = new Set([
 const rates = { lobby: 1, avalon: 0.91, undercover: 1.07, cipher: 0.96 };
 const spacing = { thunder: 12, message: 1.4, land: 0.25, error: 0.5 };
 const defaults = { music: 60, effects: 90 };
-const minDuration = Math.max(...Object.values(slices).map(([start, count]) => start + count)) / sampleRate;
+const lastSample = bank => Math.max(...Object.values(bank).map(([start, count]) => start + count)) / sampleRate;
+const sharedEnd = lastSample(slices);
+const courtEnd = lastSample(avalonSlices);
 
 export function levels(saved) {
   const valid = key => Number.isFinite(saved?.[key])
@@ -18,7 +20,9 @@ export function levels(saved) {
 }
 
 async function load(ctx, file, signal) {
-  const response = await fetch(new URL(file, import.meta.url), { signal });
+  const url = new URL(file, import.meta.url);
+  if (file === "table.wav" || file === "music/avalon.mp3") url.search = "?v=2";
+  const response = await fetch(url, { signal });
   if (!response.ok) throw new Error("Missing audio");
   return ctx.decodeAudioData(await response.arrayBuffer());
 }
@@ -32,56 +36,95 @@ function gain(ctx, output, value) {
 
 export function createMixer(saved) {
   const volume = levels(saved);
-  let ctx, music, effects, duck, samples, pulse, score;
+  let ctx, music, effects, duck, samples, score;
   let world = "lobby", mood = "calm", enabled = false, parked = false;
-  let pending, fetchingSamples, fetchingPulse;
+  let sampleJob;
+  const pending = new Map();
+  const pulses = new Map();
   const played = new Map();
   const active = () => enabled && !parked && !document.hidden;
   const musicGain = () => (volume.music / 100) ** 2 * 0.86;
   const fxGain = () => (volume.effects / 100) ** 2;
   const last = cue => played.get(cue) ?? -Infinity;
 
+  function cancelSampleLoad() {
+    sampleJob?.abort();
+    sampleJob = null;
+  }
+
+  // 两个文件解码为相同的采样帧。部分浏览器能识别 FLAC 却无法用 Web Audio 解码。
+  async function loadSamples() {
+    const job = new AbortController();
+    sampleJob = job;
+    try {
+      if (document.createElement("audio").canPlayType("audio/flac")) {
+        try {
+          const data = await load(ctx, "table.flac", job.signal);
+          if (data.duration >= courtEnd) {
+            if (!job.signal.aborted) samples = data;
+            return;
+          }
+        } catch { /* 解码失败或文件不可用，继续尝试 WAV。 */ }
+      }
+      if (job.signal.aborted) return;
+      const data = await load(ctx, "table.wav", job.signal);
+      if (!job.signal.aborted && data.duration >= sharedEnd) samples = data;
+    } catch {
+      // 两种文件都无法加载时继续用本地短声，下次恢复网络时重试。
+    } finally {
+      if (sampleJob === job) sampleJob = null;
+    }
+  }
+
+  function cancelMusicLoads() {
+    for (const job of pending.values()) job.abort();
+    pending.clear();
+  }
+
   function stopScore(seconds) {
-    pending?.abort();
-    pending = null;
+    cancelMusicLoads();
     score?.stop(seconds);
     score = null;
   }
 
+  // 切桌、静音时取消主曲和节奏层。已进入解码的请求也要检查是否仍属本桌。
+  async function loadTrack(name, accept) {
+    if (pending.has(name)) return;
+    const job = new AbortController();
+    pending.set(name, job);
+    try {
+      const data = await load(ctx, "music/" + name + ".mp3", job.signal);
+      if (pending.get(name) === job && active()) accept(data);
+    } catch {
+      // 下次切换阶段或恢复网络时重试，不影响其他声部。
+    } finally {
+      if (pending.get(name) === job) pending.delete(name);
+    }
+  }
+
   function arrange() {
     if (!ctx || !active()) return;
-    // 每次只保留当前场景的长音频。取消过时请求，即使解码已开始也不能覆盖新桌。
-    if (volume.effects && !samples && !fetchingSamples) {
-      fetchingSamples = load(ctx, "table.wav").then(data => {
-        if (data.duration < minDuration)
-          throw new Error("Incomplete table effects");
-        samples = data;
-      }).catch(() => { fetchingSamples = null; });
-    }
+    if (volume.effects && !samples && !sampleJob) loadSamples();
     if (!volume.music) return;
-    if (score?.world !== world && !pending) {
-      const job = pending = new AbortController();
-      const name = world;
-      load(ctx, "music/" + name + ".mp3", job.signal).then(data => {
-        if (pending !== job || !active()) return;
-        const next = playScore(ctx, duck, name, data, mood);
-        pending = null;
-        score?.stop();
-        score = next;
-        if (pulse) score.addPulse(pulse);
-      }).catch(() => {
-        if (pending === job) {
-          pending = null;
-          score?.stop();
-          score = null;
-        }
+    const layer = pulseName(world);
+    function addPulse() {
+      if (!score || mood !== "tension" || !pulses.has(layer)) return;
+      try {
+        score.addPulse(pulses.get(layer));
+      } catch { pulses.delete(layer); }
+    }
+    if (!score) {
+      loadTrack(world, data => {
+        score = playScore(ctx, duck, world, data, mood);
+        addPulse();
       });
     }
-    if (world !== "lobby" && mood === "tension" && !pulse && !fetchingPulse) {
-      fetchingPulse = load(ctx, "music/pulse.mp3").then(data => {
-        score?.addPulse(data);
-        pulse = data;
-      }).catch(() => { fetchingPulse = null; });
+    if (layer && mood === "tension") {
+      if (pulses.has(layer)) addPulse();
+      else loadTrack(layer, data => {
+        pulses.set(layer, data);
+        addPulse();
+      });
     }
   }
 
@@ -108,8 +151,8 @@ export function createMixer(saved) {
   function pause() {
     if (!ctx || !effects) return;
     // 部分浏览器会延迟或拒绝 suspend。先切断输出，只保留配乐的播放位置。
-    pending?.abort();
-    pending = null;
+    cancelMusicLoads();
+    cancelSampleLoad();
     music.disconnect();
     effects.disconnect();
     effects = null;
@@ -149,12 +192,16 @@ export function createMixer(saved) {
       const at = now + 0.008;
       let duration;
       if (samples) {
-        const [offset, frames] = slices[cue];
+        // 阿瓦隆片段追加在通用表之后。若缓存仍是旧 WAV，不要读到文件末尾以外。
+        const cut = world === "avalon" && avalonSlices[cue];
+        const dedicated = cut && (cut[0] + cut[1]) / sampleRate <= samples.duration;
+        const [offset, frames] = dedicated ? cut : slices[cue];
+        const rate = dedicated ? 1 : rates[world];
         const source = ctx.createBufferSource();
         source.buffer = samples;
-        source.playbackRate.value = rates[world];
+        source.playbackRate.value = rate;
         source.connect(effects);
-        duration = frames / sampleRate / rates[world];
+        duration = frames / sampleRate / rate;
         source.start(at, offset / sampleRate, frames / sampleRate);
       } else {
         // 首次加载和弱网不延迟操作，使用同语义的本地短声，不补播。
@@ -163,8 +210,11 @@ export function createMixer(saved) {
       played.set(cue, time);
       played.set(accent.has(cue) ? "accent" : "quiet", time);
       if (accent.has(cue)) {
-        fade(duck.gain, 0.42, now, 0.07);
-        duck.gain.setTargetAtTime(1, at + Math.min(duration, 0.95), 0.22);
+        // 王庭的管弦乐提示可持续两个多秒，等最后一个音开始收尾再恢复主曲。
+        const orchestral = world === "avalon" && duration > 1.2;
+        const hold = orchestral ? duration - 0.36 : Math.min(duration, 0.95);
+        fade(duck.gain, orchestral ? 0.36 : 0.42, now, 0.07);
+        duck.gain.setTargetAtTime(1, at + hold, 0.22);
       }
     } catch { /* 音效失败不影响指令。 */ }
   }
@@ -180,10 +230,9 @@ export function createMixer(saved) {
       if (!Object.hasOwn(rates, next)) next = "lobby";
       if (world === next && mood === nextMood) return;
       if (world !== next) {
-        pending?.abort();
-        pending = null;
+        // 先让旧曲淡出，弱网下不让上一桌的鼓点一直盖住新桌。
+        stopScore(active() ? undefined : 0);
         played.clear();
-        if (!active()) stopScore(0);
         world = next;
       }
       mood = nextMood;
@@ -196,6 +245,7 @@ export function createMixer(saved) {
       if (!ctx) return;
       fade(music.gain, musicGain(), ctx.currentTime, 0.06);
       if (effects) fade(effects.gain, fxGain(), ctx.currentTime, 0.035);
+      if (!volume.effects) cancelSampleLoad();
       if (!volume.music) stopScore(0.06);
       arrange();
     },

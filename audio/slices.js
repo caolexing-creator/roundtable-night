@@ -1,4 +1,4 @@
-// Sound 原创拟音。table.wav 每项是 24 kHz 源文件中的起始帧和帧数。
+// Sound 原创拟音。table.flac 和 table.wav 共用索引，每项是 24 kHz 源文件中的起始帧和帧数。
 export const sampleRate = 24000;
 export const slices = {
   tap: [1200, 2969],
@@ -36,4 +36,32 @@ export const slices = {
   rescue: [387415, 11024],
   thunder: [399639, 64458],
   deadline: [465297, 13028],
+};
+
+// 阿瓦隆王庭拟音及管弦乐提示，与通用切片在同一文件内，按原速播放。
+export const avalonSlices = {
+  tap: [479525, 4664],
+  select: [485389, 4491],
+  cancel: [491080, 6765],
+  open: [499045, 8018],
+  close: [508263, 5641],
+  reveal: [515104, 8986],
+  send: [525290, 6328],
+  message: [532818, 9984],
+  error: [544002, 8984],
+  join: [554186, 11632],
+  ready: [567018, 11808],
+  start: [580026, 31344],
+  done: [612570, 49621],
+  phase: [663391, 7293],
+  team: [671884, 18186],
+  speech: [691270, 13272],
+  yourTurn: [705742, 14874],
+  vote: [721816, 8178],
+  approved: [731194, 11308],
+  rejected: [743702, 12009],
+  mission: [756911, 25393],
+  crest: [783504, 39905],
+  dim: [824609, 33309],
+  assassination: [859118, 40518],
 };

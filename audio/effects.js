@@ -2,7 +2,7 @@
 // 保留相同的触感和节奏，让玩家换桌后仍能认出同一种操作。
 const materials = {
   lobby:      { hz: 293.66, partial: 2.74, edge: 0.39, decay: 0.48, air: 1.00, rim: 4.31 },
-  avalon:     { hz: 220.00, partial: 2.37, edge: 0.48, decay: 0.86, air: 0.90, rim: 5.08 },
+  avalon:     { hz: 196.00, partial: 1.93, edge: 0.32, decay: 0.56, air: 0.74, rim: 3.12 },
   undercover: { hz: 440.00, partial: 2.04, edge: 0.32, decay: 0.62, air: 1.12, rim: 3.71 },
   cipher:     { hz: 329.63, partial: 3.56, edge: 0.42, decay: 0.34, air: 0.78, rim: 6.45 },
 };
@@ -59,8 +59,8 @@ const cues = {
              ring(130, 490, 1.5, 0.043), ring(204, 287, 2, 0.028)],
   dim:      [knock(0, 194, 0.85, 0.090), rumble(33, 425, 810, 175, 0.121),
              ring(124, 521, 0.5, 0.094), knock(163, 243, 0.54, 0.056)],
-  assassination: [sweep(0, 231, 530, 3920, 0.099), ring(62, 375, 2.75, 0.055),
-                  ring(89, 291, 3.4, 0.033), knock(216, 205, 0.57, 0.091)],
+  assassination: [knock(0, 118, 1.39, 0.081), sweep(19, 160, 1810, 590, 0.077),
+                  rumble(81, 507, 680, 195, 0.13), knock(170, 240, 0.66, 0.091)],
 
   // 雾港的机簧和档案。对峙用闷击代替突兀的枪声，远雷留在背景。
   aim:      [knock(0, 63, 1.8, 0.076), knock(48, 104, 1.15, 0.09)],

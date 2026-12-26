@@ -1,4 +1,4 @@
-import { createMixer } from "./mixer.js";
+import { createMixer } from "./mixer.js?v=2";
 import { musicMood, transitionCue, duelClock } from "./events.js";
 import { interactionCue, messageCue, receiptCue } from "./interactions.js";
 
