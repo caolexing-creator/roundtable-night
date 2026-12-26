@@ -75,3 +75,42 @@ test('HTTP keeps the lobby and rematch ordered even when a reply is slow', async
   assert.deepEqual(b.link.lastInput, {})
   b.link.close()
 })
+test('overlapping polls still report a missing room unless a later input has succeeded', async () => {
+  const a = slowLink()
+  a.link.pump()
+  a.link.set({ x: 1 }, true)
+  a.requests[0].resolve({ error: 'missing' })
+  await turn()
+  assert.deepEqual(a.errors, ['missing'])
+  a.link.close()
+  a.complete(1)
+  const b = slowLink()
+  b.link.pump()
+  b.link.set({ x: 1 }, true)
+  b.complete(1)
+  await turn()
+  b.requests[0].resolve({ error: 'missing' })
+  await turn()
+  assert.deepEqual(b.errors, [])
+  b.link.close()
+})
+test('resume preserves edge counters even if the first heartbeat beats rendering', () => {
+  const { link, received } = slowLink()
+  const p = {
+    round: 8,
+    phase: 'live',
+    t: 8.1,
+    revision: 34,
+    ack: 7,
+    me: { roll: 1, shot: 4, hide: 2, act: 1, blend: 1, view: 2, ammo: 4 },
+  }
+  link.update(p)
+  assert.deepEqual(link.body().input, { roll: 1, shot: 4, hide: 2, act: 1, blend: 1 })
+  link.update({ ...p })
+  assert.equal(received.length, 1, 'a duplicate sync does not rewind view interpolation')
+  link.update({ ...p, round: 9, phase: 'count', t: 0, ack: -1 })
+  assert.deepEqual(link.body().input, {})
+  link.update({ ...p, round: 10, me: { id: 1, jump: 8 } })
+  assert.deepEqual(link.body().input, { jump: 8 })
+  link.close()
+})

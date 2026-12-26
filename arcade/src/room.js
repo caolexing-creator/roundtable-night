@@ -16,12 +16,19 @@ export class RoomError extends Error {
 function fail(code) {
   throw new RoomError(code)
 }
+// Input may have been saved without a physics step. Release held controls
+// after a gap, but keep the direction and target of each pending press.
 const neutral = (i) =>
   readInput({
     roll: i?.roll,
+    rollDir: i?.rollDir,
     hide: i?.hide,
     shot: i?.shot,
+    shotHide: i?.shotHide,
     face: i?.face,
+    tx: i?.tx,
+    ty: i?.ty,
+    tz: i?.tz,
     act: i?.act,
     blend: i?.blend,
     jump: i?.jump,

@@ -2634,3 +2634,130 @@ dialog[data-view='seats'] #waiting {
     font-size: 12px;
   }
 }
+
+/* Post-round replay shares the live stage, with the gameplay HUD out of reach. */
+#review {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#10142355, transparent 16%, transparent 75%, #0b0f1a77);
+  touch-action: none;
+}
+#match[data-review] :is(#hud, #damage, .edge) {
+  display: none;
+}
+#review-head {
+  position: absolute;
+  top: max(env(safe-area-inset-top), 14px);
+  left: max(env(safe-area-inset-left), 14px);
+  right: max(env(safe-area-inset-right), 14px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#review-head .plate {
+  padding: 0 15px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 42px;
+  font-size: 14px;
+  font-weight: 600;
+}
+#review-head div.plate {
+  color: var(--gold);
+}
+#review-controls {
+  position: absolute;
+  width: min(540px, calc(100% - 24px));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto 1fr auto minmax(72px, 26%);
+  gap: 0 6px;
+  padding: 0 12px 7px;
+  font-size: 14px;
+}
+#review-controls input {
+  grid-column: 1 / -1;
+  width: 100%;
+  touch-action: none;
+  height: 29px;
+  appearance: auto;
+  accent-color: #f1c583;
+  cursor: ew-resize;
+}
+#review-controls button {
+  min-width: 0;
+  height: 35px;
+  padding: 0 9px;
+  font-weight: 600;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+#review-follow {
+  background: #ffdb8c1f;
+  color: var(--gold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+#review-follow:after {
+  content: ' ↻';
+}
+#review-toggle {
+  background: #f1c583;
+  color: var(--ink);
+}
+#review-time {
+  font:
+    20px/1 Jersey,
+    monospace;
+  white-space: nowrap;
+  color: #fff2d4;
+  margin-left: 4px;
+}
+#review-labels span {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  font-size: 12px;
+  line-height: 22px;
+  font-weight: 700;
+  color: #fff4db;
+  padding: 0 7px;
+  border: 1px solid #f7b16c;
+  background: #281823ef;
+  border-radius: 6px;
+  box-shadow: 0 2px 6px #1d071f44;
+  white-space: nowrap;
+  overflow: hidden;
+  max-width: 94px;
+  text-overflow: ellipsis;
+}
+#review-labels span.self {
+  border-color: #88e1cf;
+  background: #0c2e38eb;
+  color: #a3f9e7;
+}
+@media (max-width: 420px) {
+  #review-controls {
+    padding: 0 7px 6px;
+    gap: 0 3px;
+    font-size: 13px;
+  }
+  #review-controls button {
+    padding: 0 5px;
+  }
+  #review-time {
+    font-size: 17px;
+  }
+}
+@media (max-width: 340px) {
+  #review-controls {
+    grid-template-columns: auto 1fr 1fr;
+  }
+  #review-time {
+    display: none;
+  }
+}

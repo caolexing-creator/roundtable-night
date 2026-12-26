@@ -69,6 +69,7 @@ export class Link {
     this.key = ''
     this.last = 0
     this.seq = 0
+    this.confirmed = 0
     this.sent = 0
     this.op = null
     this.latency = 0
@@ -139,10 +140,31 @@ export class Link {
       (p.round === this.round && (p.t < this.lastTime || p.revision < this.revision))
     )
       return
+    // The older of two HTTP polls can read the result of the newer one.
+    // Keep the connection alive without restarting the extrapolation clock.
+    if (
+      !this.up &&
+      p.phase === 'live' &&
+      this.phase === 'live' &&
+      p.round === this.round &&
+      p.revision === this.revision &&
+      p.t === this.lastTime &&
+      p.ack === this.confirmed
+    ) {
+      this.last = now()
+      return
+    }
     this.revision = p.revision
-    this.seq = Math.max(this.seq, p.ack ?? 0)
+    this.confirmed = Math.max(this.confirmed, p.ack ?? 0)
+    this.seq = Math.max(this.seq, this.confirmed)
     if (p.round !== this.round) {
       this.lastInput = {}
+      // A resumed tab may send a heartbeat before its first animation frame.
+      // Zero would look like a new press to an existing seat with counters.
+      if (p.phase === 'live' && p.me) {
+        for (const key of ['roll', 'shot', 'hide', 'act', 'blend', 'jump'])
+          if (Number.isInteger(p.me[key])) this.lastInput[key] = p.me[key]
+      }
       this.op = null
     }
     if ((this.op === 'again' && p.ready) || (this.op === 'ready' && p.ready === this.choice)) this.op = null
@@ -244,7 +266,7 @@ export class Link {
     this.request(body, 3500)
       .then((p) => {
         this.latency = this.latency ? 0.65 * this.latency + 0.35 * (now() - start) : now() - start
-        if (!this.up && (!p.error || body.seq >= this.seq || this.mutating)) this.update(p)
+        if (!this.up && (!p.error || body.seq >= this.confirmed || this.mutating)) this.update(p)
       })
       .catch((e) => {
         if (e.message === 'local' && !this.closed) this.error('local')

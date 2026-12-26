@@ -5,12 +5,13 @@ export const CARRY_LENGTH = 108,
   CARRY_SPAN = 3.6,
   CARRY_CHECKPOINTS = [0, 27, 54, 81]
 
+export const CARRY_JUMP = 0.82,
+  CARRY_FALL = 1.14,
+  CARRY_MAX_LEAD = 0.54
 const START = 3.1,
   SPEED = 2.95,
-  JUMP = 0.82,
   RECOVER = 0.6,
   GRAB = 1.95,
-  FALL = 1.14,
   GRIP = 1.0
 const clamp = (n, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, n))
 const smooth = (t) => t * t * (3 - 2 * t)
@@ -84,6 +85,9 @@ function reset(g) {
     z: r.z,
     vx: 0,
     vz: 0,
+    driveX: 0,
+    driveZ: 0,
+    steer: 0,
     yaw: 0,
     spin: 0,
     roll: 0,
@@ -103,6 +107,7 @@ function reset(g) {
   })
   for (const p of g.players) {
     p.leapt = -10
+    p.windup = false
     p.buffer = 0
     p.brace = false
     p.moving = false
@@ -150,23 +155,21 @@ function control(input) {
     jump: Number.isSafeInteger(input?.jump) ? input.jump : 0,
   }
 }
-function jumpHeight(g, p) {
-  const t = clamp((g.t - p.leapt) / JUMP)
+export function carryJumpHeight(age) {
+  const t = clamp(age / CARRY_JUMP)
   return 4 * t * (1 - t) * 0.96
 }
-function approaching(g, z, lead = 0.53) {
+export function carryApproaching(g, z, lead = 0.53, maxReach = 1.85) {
   // Predict the near foot's arrival. The extra lead leaves time for an HTTP poll.
-  const reach = clamp(-g.vz * lead + 0.16, 0.47, 1.85)
+  const reach = clamp(-g.vz * lead + 0.16, 0.47, maxReach)
   return bars.some((s) => z + s > 0.06 && z + s < reach)
 }
 // Project the grip separation onto the deck after solving their height
 // difference. Even a one-sided hop keeps a rigid 3.6 m span in 3D.
-function pose(g) {
+export function carryGripPose(g, jumps, fall = 0, baseFall = 0) {
   const sin = Math.sin(g.yaw),
     cos = Math.cos(g.yaw)
-  const [a, b] = g.players
-  const up = jumpHeight(g, a),
-    down = jumpHeight(g, b)
+  const [up, down] = jumps
   let half = CARRY_SPAN / 2,
     y0,
     y1
@@ -175,7 +178,6 @@ function pose(g) {
     y1 = carryRoad(-g.z - cos * half).y + down
     half = Math.sqrt(CARRY_SPAN * CARRY_SPAN - (y0 - y1) ** 2) / 2
   }
-  const fall = g.falling ? clamp((g.t - g.falling) / FALL) : 0
   const sink = 0.42 * Math.sin(Math.PI * fall) - 4.8 * fall ** 2
   const rig = {
     x: g.x,
@@ -183,29 +185,36 @@ function pose(g) {
     z: g.z,
     yaw: g.yaw,
     pitch: Math.atan2(y0 - y1, 2 * half),
-    roll: g.roll + (g.roll < 0 ? -1 : 1) * fall * 3.96,
+    roll: g.roll + (g.roll < 0 ? -1 : 1) * (fall - baseFall) * 3.96,
   }
-  const actors = g.players.map((p) => {
-    const offset = half * side(p.id)
-    const x = g.x + offset * sin,
-      z = g.z - offset * cos
-    const speed = Math.hypot(g.vx + offset * g.spin * cos, g.vz + offset * g.spin * sin)
+  const actors = jumps.map((jump, id) => {
+    const offset = half * side(id)
     return {
-      id: p.id,
-      x,
-      z,
-      y: (p.id ? y1 : y0) + sink,
+      id,
+      x: g.x + offset * sin,
+      z: g.z - offset * cos,
+      y: (id ? y1 : y0) + sink,
       face: g.yaw,
-      speed,
+      speed: Math.hypot(g.vx + offset * g.spin * cos, g.vz + offset * g.spin * sin),
       skin: 0,
-      brace: p.brace,
-      moving: p.moving,
-      jump: p.id ? down : up,
-      jumpHint: g.phase === 'live' && !g.stumble && !g.falling && g.t - p.leapt > JUMP && approaching(g, z),
-      bump: clamp(1 - (g.t - p.bumped) / 0.52),
+      jump,
     }
   })
   return { actors, rig, fall }
+}
+function pose(g) {
+  const heights = g.players.map((p) => carryJumpHeight(g.t - p.leapt))
+  const fall = g.falling ? clamp((g.t - g.falling) / CARRY_FALL) : 0
+  const result = carryGripPose(g, heights, fall)
+  for (const a of result.actors) {
+    const p = g.players[a.id]
+    a.brace = p.brace
+    a.moving = p.moving
+    a.jumpHint =
+      g.phase === 'live' && !g.stumble && !g.falling && g.t - p.leapt > CARRY_JUMP && carryApproaching(g, a.z)
+    a.bump = clamp(1 - (g.t - p.bumped) / 0.52)
+  }
+  return result
 }
 function takeStep(g, p, input, active) {
   if (input.jump > p.jump) {
@@ -214,9 +223,10 @@ function takeStep(g, p, input, active) {
   }
   p.brace = active && input.brace
   p.moving = active && input.mag > 0
-  if (!active || g.t - p.leapt < JUMP + 0.035) return
+  p.windup = active && input.held
+  if (!active || g.t - p.leapt < CARRY_JUMP + 0.035) return
   const z = g.z - (Math.cos(g.yaw) * side(p.id) * CARRY_SPAN) / 2
-  if (p.buffer > g.t || (input.held && g.vz < -0.2 && approaching(g, z, 0.41))) {
+  if (p.buffer > g.t || (input.held && g.vz < -0.2 && carryApproaching(g, z, 0.41))) {
     p.buffer = 0
     p.leapt = g.t
     event(g, 'jump', { who: p.id })
@@ -228,23 +238,43 @@ function move(g, dt, a, b, both) {
   const forward = ((a.z + b.z) * drive) / 2,
     lateral = ((a.x + b.x) * drive) / 2
   g.cooperating = Math.hypot(forward, lateral) > 0.09
-  const response = damp(dt, both ? 10.5 : 7.3)
-  g.vx += (lateral * speed - g.vx) * response
-  g.vz += (forward * speed - g.vz) * response
-  g.x += g.vx * dt
-  g.z = clamp(g.z + g.vz * dt, -CARRY_LENGTH, -g.checkpoint + 2.25)
-  if (g.z >= -g.checkpoint + 2.25) g.vz = Math.min(0, g.vz)
-
+  g.driveX = lateral * speed
+  g.driveZ = forward * speed
   // Equal inputs translate the load. The difference of the two grip
   // velocities turns it. Moving in opposite directions twists the poles.
   const dx = a.x - b.x,
     dz = a.z - b.z
   const twist = dx * Math.cos(g.yaw) + dz * Math.sin(g.yaw)
-  const steer = clamp(lateral * 0.64 + twist * 0.43, -0.9, 0.9)
-  g.spin += ((steer - g.yaw) * 23 - g.spin * 8) * dt
-  g.yaw = clamp(g.yaw + g.spin * dt, -0.94, 0.94)
+  g.steer = clamp(lateral * 0.64 + twist * 0.43, -0.9, 0.9)
+  integrateDrive(g, dt, both)
   const effort = Math.max(Math.hypot(dx, dz) - 0.85, Math.abs(a.mag - b.mag) - 0.4)
   g.strain += (clamp(effort * 1.4) - g.strain) * damp(dt, 5)
+}
+// The client may advance the last observed drive, never collisions, balance,
+// checkpoint selection or any other rule that changes the round.
+function integrateDrive(g, dt, both) {
+  const response = damp(dt, both ? 10.5 : 7.3)
+  g.vx += (g.driveX - g.vx) * response
+  g.vz += (g.driveZ - g.vz) * response
+  g.x += g.vx * dt
+  g.z = clamp(g.z + g.vz * dt, -CARRY_LENGTH, -g.checkpoint + 2.25)
+  if (g.z >= -g.checkpoint + 2.25) g.vz = Math.min(0, g.vz)
+
+  g.spin += ((g.steer - g.yaw) * 23 - g.spin * 8) * dt
+  g.yaw = clamp(g.yaw + g.spin * dt, -0.94, 0.94)
+}
+
+export function projectCarryDrive(p, lead) {
+  lead = clamp(lead, 0, CARRY_MAX_LEAD)
+  const { x, z, yaw, roll } = p.rig
+  const body = { ...p.motion, x, z, yaw, roll, checkpoint: p.checkpoint }
+  if (p.phase !== 'live' || p.paused || p.struggle || p.fall) return body
+  const braced = p.actors.every((a) => a.brace)
+  for (let left = lead; left > 1e-6; left -= 0.025) integrateDrive(body, Math.min(0.025, left), braced)
+  body.roll = clamp(roll + (body.sway * damp(lead, 6)) / 6, -1.12, 1.12)
+  // Only a confirmed finish can put the distance readout at the summit.
+  body.z = Math.max(body.z, -p.length + 0.001)
+  return body
 }
 function impacts(g, actors, both) {
   if (g.t < g.guard) return
@@ -316,6 +346,8 @@ function balance(g, dt, actors, both) {
   g.rescue = 0
   g.cooperating = false
   g.vx = g.vz = g.spin = 0
+  g.driveX = g.driveZ = 0
+  g.steer = g.yaw
 }
 function save(g, dt, both) {
   const t = g.t - g.stumble
@@ -350,7 +382,7 @@ function update(g, dt, inputs) {
   if (g.phase === 'count') return
   const both = inputs[0].brace && inputs[1].brace
   if (g.falling) {
-    if (g.t - g.falling >= FALL) reset(g)
+    if (g.t - g.falling >= CARRY_FALL) reset(g)
   } else if (g.stumble) {
     for (const p of g.players) p.brace = inputs[p.id].brace
     save(g, dt, both)
@@ -390,6 +422,13 @@ export function advanceCarry(g, seconds, inputs = []) {
 export function carrySnapshot(g, seat) {
   const { actors, rig, fall } = pose(g)
   const progress = clamp(-g.z, 0, CARRY_LENGTH)
+  for (const a of actors) {
+    const bearer = g.players[a.id]
+    a.jumpAt = round(bearer.leapt)
+    // A visible wind-up lets a partner animate the next assisted hop
+    // without receiving a copy of the other player's controls.
+    a.windup = !!bearer.windup && g.vz < -0.2 && carryApproaching(g, a.z, 1, 3.3)
+  }
   return {
     mode: 'carry',
     t: round(g.t),
@@ -404,6 +443,15 @@ export function carrySnapshot(g, seat) {
     me: { id: seat, jump: g.players[seat].jump, brace: g.players[seat].brace },
     actors,
     rig,
+    motion: {
+      vx: round(g.vx),
+      vz: round(g.vz),
+      spin: round(g.spin),
+      sway: round(g.sway),
+      driveX: round(g.driveX ?? g.vx),
+      driveZ: round(g.driveZ ?? g.vz),
+      steer: round(g.steer ?? g.yaw),
+    },
     obstacles: carryHazards(g.t),
     progress: Math.floor(progress * 1000) / 1000,
     length: CARRY_LENGTH,
@@ -414,7 +462,7 @@ export function carrySnapshot(g, seat) {
     saves: g.saves,
     danger: round(g.danger),
     rescue: round(g.rescue),
-    fall: round(fall),
+    fall: g.falling ? Math.max(0.001, round(fall)) : 0,
     struggle: g.stumble ? round(Math.max(0, GRAB - (g.t - g.stumble))) : 0,
     cooperating: g.cooperating,
   }

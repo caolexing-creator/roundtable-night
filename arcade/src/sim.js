@@ -78,6 +78,7 @@ export function readInput(p = {}) {
     roll: counter(p.roll),
     rollDir: Number.isFinite(p.rollDir) ? wrap(num(p.rollDir, 1e6)) : null,
     shot: counter(p.shot),
+    shotHide: Number.isInteger(p.shotHide) && p.shotHide >= 0 && p.shotHide <= 0x7fffffff ? p.shotHide : null,
     hide: counter(p.hide),
     act: counter(p.act),
     blend: counter(p.blend),
@@ -489,7 +490,10 @@ function moveBody(g, a, p, i, dt, boxes) {
   }
   moveOut(a, boxes)
 }
-const combatIntent = (p, i) => i.aim || i.held || i.shot !== p.shot || i.roll !== p.roll
+// A hide after the tap cancels it. A tap after a hide must still draw when
+// both counters arrive together. Legacy clients gave the hide priority.
+const tapIntent = (p, i) => i.shot !== p.shot && (i.shotHide ?? p.hide) === i.hide
+const combatIntent = (p, i, tap) => i.aim || i.held || tap || i.roll !== p.roll
 const rollHeading = (i) =>
   Number.isFinite(i.rollDir) ? i.rollDir : Math.hypot(i.x, i.z) > 0.12 ? yawTo(i.x, i.z) : i.face
 const manualAct = (count) => [SALUTE, SNEEZE, DOZE][(count - 1) % 3] || SALUTE
@@ -500,7 +504,8 @@ export function predictBody(source, p, input, t, elapsed, actionAge) {
   const a = { ...source, still: source.mode === DOZE ? 3 : 0, stun: 0, actEnd: 0 }
   if (source.mode === OUT) return a
   const moving = Math.hypot(input.x, input.z) > 0.09
-  const combat = combatIntent(p, input)
+  const tap = tapIntent(p, input)
+  const combat = combatIntent(p, input, tap)
   const blend = input.blend !== p.blend && !moving && !combat && t >= p.jam
   const allowAct = !combat && !input.sleep && !blend
   let queued = allowAct ? p.queued : 0
@@ -545,10 +550,11 @@ export function predictBody(source, p, input, t, elapsed, actionAge) {
     lead = Math.min(a.rollEnd - t, Math.max(lead, actionAge.roll - (t - a.rollEnd + ROLL)))
   }
   const drawing =
-    (input.aim || input.held || (input.shot !== p.shot && actionAge.shot < 0.46)) &&
+    (input.aim || input.held || (tap && actionAge.shot < 0.46)) &&
     t >= p.jam &&
-    a.rollEnd <= t
-  if (drawing && p.holster <= t) {
+    a.rollEnd <= t &&
+    local.holster <= t
+  if (drawing) {
     local.holster = t + 0.52
     a.gunAt = t - Math.min(0.26, input.aim ? actionAge.aim : actionAge.shot)
   }
@@ -564,13 +570,14 @@ export function predictBody(source, p, input, t, elapsed, actionAge) {
   }
   if (earlyRoll) a.rollEnd = t + elapsed + ROLL - lead
   else if (a.mode === ROLLING) a.rollEnd = source.rollEnd + elapsed - lead
-  if (a.mode === GUN && drawing && p.holster <= t) a.gunAt += elapsed
+  if (a.mode === GUN && drawing) a.gunAt += elapsed
   return a
 }
 function action(g, p, a, i, dt, cue) {
   const t = g.t
   const move = Math.hypot(i.x, i.z) > 0.09
-  const active = combatIntent(p, i)
+  const tap = tapIntent(p, i)
+  const active = combatIntent(p, i, tap)
   if (p.blend !== i.blend) {
     p.blend = i.blend
     if (!active && !move && t >= p.jam) {
@@ -608,16 +615,14 @@ function action(g, p, a, i, dt, cue) {
       p.charges = Math.min(2, p.charges + 1)
     }
   }
-  if (p.shot !== i.shot) {
-    p.shot = i.shot
-    p.pending = t + 0.47
-  }
-  if (i.held) p.pending = Math.max(p.pending, t + 0.12)
   if (p.hide !== i.hide) {
     p.hide = i.hide
     p.pending = 0
     p.holster = Math.min(p.holster, Math.max(t, p.jam))
   }
+  p.shot = i.shot
+  if (tap) p.pending = t + 0.47
+  if (i.held) p.pending = Math.max(p.pending, t + 0.12)
   if (p.reload && p.reload <= t) {
     p.ammo = CLIP
     p.reload = 0

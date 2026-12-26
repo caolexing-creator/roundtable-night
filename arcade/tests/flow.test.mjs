@@ -306,6 +306,7 @@ for (const [mode, n] of [
     assert.equal(host.clipboard, 'https://test.invalid/?room=260041')
     host.click('resume')
     const clients = [host]
+    host.modal.scrollTop = 130
     for (let seat = 1; seat < n; seat++) {
       const s = session(svc, seat === 1 ? '?room=260041' : '')
       if (seat !== 1) {
@@ -325,6 +326,11 @@ for (const [mode, n] of [
     }
     await host.advance(6)
     assert.equal(host.node('start').disabled, false)
+    assert.equal(
+      host.modal.scrollTop,
+      130,
+      'ready updates preserve the host’s scroll on a short landscape display',
+    )
     assert.equal(svc.table.g.phase, 'lobby')
     host.click('start')
     for (const s of clients) await s.advance(6)
@@ -339,12 +345,15 @@ for (const [mode, n] of [
         'roster must leave DOM after start',
       )
     }
-    for (let step = 0; step < 35; step++) {
+    for (let step = 0; step < 53; step++) {
       svc.advance(100)
       for (const s of clients) await s.advance()
     }
     assert.equal(svc.table.g.phase, 'live')
     assert.equal(host.node('count').hidden, true)
+    assert.equal(host.get('replay'), null)
+    assert.equal(host.node('review-labels').children.length, 0)
+    assert.equal(host.node('review').hidden, true)
     const saved = session(svc, '?playing=260041', clients[1].store)
     await saved.advance(5)
     assert.equal(saved.get('match').hidden, false)
@@ -355,6 +364,42 @@ for (const [mode, n] of [
       svc.advance(100)
       for (const s of clients) await s.advance()
     }
+    if (mode === 'clock') {
+      assert.equal(host.modal.dataset.kind, 'end')
+      const local = host.rendered.at(-1)[2]
+      host.click('replay')
+      await host.advance(1)
+      assert.equal(host.node('review').hidden, false)
+      assert.equal(host.modal.open, false)
+      assert.equal(host.node('review-labels').children.length, n)
+      assert.ok(host.node('review-labels').textContent.includes('搭档'))
+      assert.equal(host.rendered.at(-1)[2], local)
+      host.click('review-names')
+      assert.equal(host.node('review-labels').hidden, true)
+      host.click('review-follow')
+      await host.advance(3)
+      assert.notEqual(host.rendered.at(-1)[2], local)
+      assert.doesNotMatch(host.node('review-follow').textContent, /搭档/)
+      host.click('review-toggle')
+      const bar = host.node('review-bar')
+      bar.value = '250'
+      bar.oninput()
+      await host.advance(3)
+      assert.equal(bar.value, '250')
+      const frozen = host.rendered.length
+      await host.advance(5)
+      assert.equal(host.rendered.length, frozen, 'paused replay does not drift')
+      host.click('review-names')
+      assert.match(host.node('review-follow').textContent, /搭档/)
+      host.click('review-toggle')
+      await host.advance(4)
+      assert.ok(Number(bar.value) > 250)
+      host.click('review-back')
+      assert.equal(host.modal.dataset.kind, 'end')
+      assert.equal(host.node('review-labels').children.length, 0)
+      assert.equal(host.node('review').hidden, true)
+      assert.ok(!host.node('match').textContent.includes('搭档'))
+    } else assert.equal(host.get('replay'), null)
     for (const s of clients) {
       assert.equal(s.modal.dataset.kind, 'end')
       s.click('again')
@@ -364,6 +409,9 @@ for (const [mode, n] of [
       await s.advance(8)
       assert.equal(s.modal.open, false)
       assert.equal(s.node('count').hidden, false)
+      assert.equal(s.node('review-labels').children.length, 0)
+      assert.ok(!s.node('match').textContent.includes('搭档'))
+      assert.equal(s.get('replay'), null)
     }
     host.click('menu')
     host.click('exit')

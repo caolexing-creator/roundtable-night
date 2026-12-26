@@ -1,6 +1,7 @@
 import { clamp, wrap, yawTo } from './world.js'
 const el = (id) => document.getElementById(id)
-const blocked = () => el('modal').open || !el('loading').hidden || el('match').hidden
+const blocked = () =>
+  el('modal').open || !el('loading').hidden || el('match').hidden || el('match').hasAttribute?.('data-review')
 const movement = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD'])
 export class Controls {
   constructor(audio, onEvent, onMenu, onTip) {
@@ -25,6 +26,7 @@ export class Controls {
     this.roll = snapshot.roll || 0
     this.rollDir = null
     this.shot = snapshot.shot || 0
+    this.shotHide = null
     this.hide = snapshot.hide || 0
     this.act = snapshot.act || 0
     this.blend = snapshot.blend || 0
@@ -137,6 +139,8 @@ export class Controls {
     this.sleep = false
     this.firedAt = performance.now()
     this.shot++
+    // A tap and a holster can share a network sample. Remember which came last.
+    this.shotHide = this.hide
     if (source) this.triggers.add(source)
     this.buttons()
     if (point && this.stage?.actors) {
@@ -491,6 +495,7 @@ export class Controls {
       sleep: this.sleep,
       held: this.held,
       shot: this.shot,
+      shotHide: this.shotHide,
       roll: this.roll,
       rollDir: this.rollDir,
       hide: this.hide,

@@ -148,6 +148,20 @@
           </div>
           <div id="offline" class="strip" hidden></div>
         </div>
+        <div id="review" hidden role="region" aria-label="身份回放">
+          <div id="review-labels" aria-hidden="true"></div>
+          <div id="review-head">
+            <div class="plate"><i data-icon="watch"></i>身份回放</div>
+            <button id="review-back" class="plate">返回战报</button>
+          </div>
+          <div class="plate" id="review-controls">
+            <input type="range" id="review-bar" min="0" max="6000" value="0" step="1" aria-label="回放进度" />
+            <button id="review-toggle">暂停</button>
+            <span id="review-time"></span>
+            <button id="review-names" aria-pressed="true">隐藏身份</button>
+            <button id="review-follow" title="切换跟拍角色" aria-label="切换跟拍角色">切换跟拍</button>
+          </div>
+        </div>
       </section>
       <div id="loading" hidden>
         <div class="cog"><i data-icon="key"></i></div>

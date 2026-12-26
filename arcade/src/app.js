@@ -5,6 +5,7 @@ import { Link } from './link.js'
 import { Controls } from './controls.js'
 import { Mechanism } from './sound.js'
 import { HUD } from './hud.js'
+import { Replay } from './replay.js'
 import { createFoyer, record } from './foyer.js'
 import { clamp, damp, distance } from './world.js'
 import { reconcile } from './reconcile.js'
@@ -48,6 +49,7 @@ let stage,
 const snd = new Mechanism()
 const ctl = new Controls(snd, onAction, () => settings(true), announce)
 const hud = new HUD(ctl, snd)
+const replay = new Replay(snd)
 let sensitivity = Number(read('cw-look', true)) || 1,
   quality = read('cw-quality', true) || 'auto'
 ctl.sensitivity = sensitivity
@@ -191,12 +193,17 @@ function settings(playing, back = dismiss) {
       foyer.choose('clock')
     }
 }
-function result() {
+function result(returned = false) {
   if (!state || state.phase !== 'end') return
   const p = state,
-    { title, body } = outcome(p)
-  record(p, title)
+    { title, body } = outcome(p, replay.clip.ready(p))
+  if (!returned) record(p, title)
   open('end', title, body, null)
+  if ($('replay'))
+    $('replay').onclick = () => {
+      ctl.clear()
+      if (replay.start(state, stage, () => result(true))) dismiss()
+    }
   $('home').onclick = () => leave()
   $('again').onclick = () => {
     if (ctl.localPair) {
@@ -230,6 +237,7 @@ function leave(notify = true) {
   connection = null
   pending = false
   gameOn = false
+  replay.reset()
   if (c) {
     if (c.code) write(storage(c.code), null)
     if (notify) c.quit()
@@ -321,6 +329,7 @@ async function enter(mode, code = '', token, options = {}) {
 }
 function beginRound(p) {
   clearTimeout(ending)
+  replay.reset(p.round)
   dismiss()
   visible('loading', false)
   foyer.pause()
@@ -382,6 +391,7 @@ function accept(p) {
       if (e.type === 'rescue') advise('拉回来了！', 1100)
       continue
     }
+    if (!training) replay.clip.effect(e)
     const mine = e.who === p.me.id
     const pos = e.type === 'fire' ? e.from : e
     const dist = distance(aimers[p.me.id], pos)
@@ -427,6 +437,11 @@ function loop(time) {
   const raw = (time - lastTime) * 0.001,
     dt = clamp(raw, 0.001, 0.12)
   lastTime = time
+  if (replay.active) {
+    replay.draw(dt, raw)
+    frame = requestAnimationFrame(loop)
+    return
+  }
   if (training && modal.open) {
     frame = requestAnimationFrame(loop)
     return
@@ -457,11 +472,19 @@ function loop(time) {
   const presentedTime = f.phase === 'end' ? f.t + Math.min(3, age(finishedAt)) : animTime
   hud.common(f, time, animTime, connection)
   if (f.mode === 'carry') {
-    mountain.frame(f, dt, presentedTime, raw)
-    hud.carry(f, mountain, time)
+    const shown = mountain.frame(
+      f,
+      dt,
+      presentedTime,
+      raw,
+      training ? null : { input, age: age(arrival), delay },
+    )
+    hud.carry(shown || f, mountain, time)
   } else {
     reconcile(actors, aimers, f, input, dt, ownLead, elapsed, animTime, age, ctl, training)
     stage.frame(actors, f.me.id, presentedTime, dt, ctl, raw)
+    if (!training && !f.paused && (f.phase === 'live' || (f.phase === 'end' && age(finishedAt) < 0.72)))
+      replay.clip.capture(dt, presentedTime, actors, ctl)
     hud.clock(f, actors, stage, time, animTime)
   }
   frame = requestAnimationFrame(loop)

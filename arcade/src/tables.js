@@ -297,7 +297,7 @@ export function rules(mode, mobile, pair) {
     '</div>'
   )
 }
-export function outcome(p) {
+export function outcome(p, review = false) {
   const carry = p.mode === 'carry'
   const title = carry
     ? p.reason === 'goal'
@@ -378,6 +378,7 @@ export function outcome(p) {
       '</div>' +
       rows +
       '<small class="center" id="again-status" hidden></small>' +
+      (review ? action('replay', '身份回放', 'ink', 'watch') : '') +
       action('again', '再来一局', 'gold', 'roll') +
       action('home', '回到大厅'),
   }

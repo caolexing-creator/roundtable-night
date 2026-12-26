@@ -395,6 +395,7 @@ export function createFoyer({ enter, settings, leave, sound, connection, state }
     returning = true
     signature = sig
     const previous = modal.contains(document.activeElement) ? document.activeElement?.id : null
+    const scroll = !first && modal.dataset.view === 'seats' ? modal.scrollTop : 0
     focus = p.mode
     open('config', gameTitle(p.mode), seats(p), exit, smallButton('how', '玩法', 'book'))
     modal.dataset.game = p.mode
@@ -417,6 +418,7 @@ export function createFoyer({ enter, settings, leave, sound, connection, state }
         connection()?.ready(!p.ready)
       }
     if (previous && $(previous)) $(previous).focus({ preventScroll: true })
+    if (scroll) modal.scrollTop = scroll
     paint()
   }
   function init() {

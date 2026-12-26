@@ -4,7 +4,18 @@ import * as T from 'three'
 import { Doll } from './toys.js'
 import { createMountain } from './moonrise.js'
 import { createCoffin } from './palanquin.js'
-import { carryRoad, carryHazards } from './carry.js'
+import {
+  carryRoad,
+  carryHazards,
+  CARRY_SPAN,
+  CARRY_JUMP,
+  CARRY_FALL,
+  CARRY_MAX_LEAD,
+  carryJumpHeight,
+  carryApproaching,
+  carryGripPose,
+  projectCarryDrive,
+} from './carry.js'
 import { damp, clamp } from './world.js'
 
 const mix = (a, b, t) => a + (b - a) * t
@@ -37,6 +48,131 @@ function groundShadow(scene, width, depth) {
     mat.uniforms.shade.value = 0.56 / (1 + clearance)
   }
 }
+// The HTTP relay may deliver only three snapshots per second. Advance the last
+// observed drive on a short, continuous clock. Contacts and outcomes are read
+// only from the packet. A stalled link coasts to a stop instead of playing on.
+const correct = (v, target, dt, rate, limit) =>
+  v + clamp((target - v) * damp(dt, rate), -limit * dt, limit * dt)
+
+function trackJump(track, a, clock, tick, press, assisted) {
+  if (a.jumpAt > track.confirmed) {
+    // A delayed acknowledgement retimes the current arc. Restarting the
+    // animation here would show two jumps for a single button press.
+    if (!track.pending || Math.abs(a.jumpAt - track.start) > 0.7) track.phase = 0
+    track.start = track.confirmed = a.jumpAt
+    track.pending = false
+    track.buffer = 0
+  }
+  if (press) track.buffer = clock + 0.2
+  if (clock - track.start >= CARRY_JUMP + 0.035 && (assisted || track.buffer > clock)) {
+    track.start = clock - tick
+    track.pending = true
+    track.phase = track.buffer = 0
+  }
+  // Never reverse through the apex while catching up with a partner's jump.
+  const error = clock - track.start - (track.phase + tick)
+  track.phase = Math.min(CARRY_JUMP, track.phase + tick * clamp(1 + error * 7, 0.32, 1.72))
+  return carryJumpHeight(track.phase)
+}
+
+export class CarryMotion {
+  sample(p, dt, time = p.t, network = null) {
+    const prev = this.last
+    const cut = (this.cut =
+      !prev ||
+      p.round !== prev.round ||
+      p.phase !== prev.phase ||
+      !!p.paused !== !!prev.paused ||
+      Math.abs(p.rig.z - prev.rig.z) > 3 ||
+      (prev.fall && !p.fall) ||
+      (p.falls !== prev.falls && !p.fall))
+    // The shared-keyboard path already runs the actual simulation every frame.
+    if (!network || !p.motion || p.paused || p.phase !== 'live') {
+      this.jumps = null
+      const t = p.paused ? p.t : time
+      return (this.last = { ...p, t, obstacles: carryHazards(t) })
+    }
+    const { input = {}, age = 0, delay = 0 } = network
+    const desired = p.t + clamp(age + delay, 0, CARRY_MAX_LEAD)
+    let clock = desired
+    if (!cut && this.jumps) {
+      // Slew into changes of RTT instead of rewinding the camera at each reply.
+      const next = prev.t + dt
+      clock = clamp(correct(next, desired, dt, 8, 0.45), p.t, p.t + CARRY_MAX_LEAD)
+    }
+    const lead = clock - p.t
+    const tick = cut ? dt : clamp(clock - prev.t, 0, dt * 1.45)
+    const body = projectCarryDrive(p, lead)
+    const running = !p.fall && !p.struggle && age < CARRY_MAX_LEAD
+    const feed = running ? tick : 0
+    if (!cut) {
+      body.x = correct(prev.rig.x + body.vx * feed, body.x, dt, 13, 4.4)
+      body.z = correct(prev.rig.z + body.vz * feed, body.z, dt, 13, 4.4)
+      body.yaw = correct(prev.rig.yaw + body.spin * feed, body.yaw, dt, 14, 2.1)
+    }
+    body.z = clamp(body.z, -p.length + 0.001, -p.checkpoint + 2.25)
+    const freshness = clamp((CARRY_MAX_LEAD - age) / 0.12, 0, 1)
+    body.vx *= freshness
+    body.vz *= freshness
+    body.spin *= freshness
+    // A fall can only animate after confirmation. Respawning snaps to the
+    // saved landing, with no interpolation through the intervening mountain.
+    let fall = 0
+    if (p.fall) {
+      fall = clamp(p.fall + lead / CARRY_FALL, 0, 1)
+      if (!cut) fall = correct(prev.fall, fall, dt, 22, 2)
+    }
+    if (cut || !this.jumps) {
+      this.pressed = p.me.jump
+      this.jumps = p.actors.map((a) => ({
+        start: a.jumpAt,
+        confirmed: a.jumpAt,
+        phase: clamp(p.t - a.jumpAt, 0, CARRY_JUMP),
+        pending: false,
+        buffer: 0,
+      }))
+    }
+    const press = input.jump > this.pressed
+    this.pressed = Math.max(this.pressed, p.me.jump, input.jump || 0)
+    const heights = p.actors.map((a, i) => {
+      const local = i === p.me.id
+      const z = body.z + ((i ? 1 : -1) * Math.cos(body.yaw) * CARRY_SPAN) / 2
+      const assisted =
+        running && (local ? input.jumpHeld : a.windup) && body.vz < -0.2 && carryApproaching(body, z, 0.41)
+      if (!running) this.jumps[i].buffer = 0
+      return trackJump(this.jumps[i], a, clock, tick, running && local && press, assisted)
+    })
+    // Rebuild both ends from one rigid pose. Interpolating each actor in
+    // world space separately would detach its palms on a corner or a hop.
+    const layout = carryGripPose(body, heights, fall, p.fall)
+    if (!cut) layout.rig.roll = correct(prev.rig.roll, layout.rig.roll, dt, 20, 8.4)
+    const actors = layout.actors.map((a, i) => {
+      const source = p.actors[i]
+      const local = i === p.me.id
+      // Leave enough time to react and send a tap on the next poll. This
+      // changes the local cue only, not the crossing or assisted jump rules.
+      const warning = 0.53 + (local ? Math.min(0.27, delay * 2.08) : 0)
+      return {
+        ...source,
+        ...a,
+        brace: local && !p.fall && input.brace !== undefined ? input.brace : source.brace,
+        bump: Math.max(0, source.bump - lead / 0.52),
+        jumpHint:
+          running && clock - this.jumps[i].start > CARRY_JUMP && carryApproaching(body, a.z, warning, 2.55),
+      }
+    })
+    return (this.last = {
+      ...p,
+      t: clock,
+      rig: layout.rig,
+      fall,
+      actors,
+      progress: clamp(-body.z, 0, p.length - 0.001),
+      obstacles: carryHazards(clock),
+    })
+  }
+}
+
 export class CarryStage {
   constructor(stage) {
     this.stage = stage
@@ -53,6 +189,7 @@ export class CarryStage {
     this.reset()
   }
   reset() {
+    this.motion = new CarryMotion()
     this.last = null
     this.camX = null
     this.outro = 0
@@ -67,26 +204,13 @@ export class CarryStage {
       in: Math.abs(project.x) < 1 && Math.abs(project.y) < 1,
     }
   }
-  frame(p, dt, time = p.t, rawDt = 0) {
+  frame(p, dt, time = p.t, rawDt = 0, network = null) {
     const { cam, stage } = this
     if (stage.canvas.clientWidth !== stage.width || stage.canvas.clientHeight !== stage.height) stage.resize()
-    const prev = this.last
-    const jumpCut =
-      !prev || Math.abs(p.rig.z - prev.rig.z) > 3 || (!!prev.fall && !p.fall) || p.round !== prev.round
-    // Smooth both grips with the same coefficient. Independent easing makes the
-    // hands slide off their poles at the instant either carrier jumps.
-    const k = jumpCut ? 1 : damp(dt, p.fall || p.struggle ? 31 : 24)
-    const blend = (a, b, keys) => {
-      if (!a || k === 1) return { ...b }
-      const v = { ...b }
-      for (const key of keys) v[key] = mix(a[key], b[key], k)
-      return v
-    }
-    const rig = blend(prev?.rig, p.rig, ['x', 'y', 'z', 'pitch', 'roll', 'yaw'])
-    const actors = p.actors.map((a, i) => blend(prev?.actors[i], a, ['x', 'y', 'z', 'face', 'jump', 'speed']))
-    const progress = clamp(-rig.z, 0, p.length)
-    const display = (this.last = { ...p, t: time, actors, rig, progress, obstacles: carryHazards(time) })
-    if (jumpCut) {
+    const display = (this.last = this.motion.sample(p, dt, time, network))
+    const { rig, actors, progress } = display
+    time = display.t
+    if (this.motion.cut) {
       this.camX = rig.x
       this.outro = 0
     }
@@ -129,10 +253,11 @@ export class CarryStage {
       }
       doll.update({ ...a, carry }, time, dt)
       doll.obj.position.y += a.y
-      this.shadows[i](a, a.jump, rig.yaw, p.fall)
+      this.shadows[i](a, a.jump, rig.yaw, display.fall)
     }
-    this.shadows[2](rig, Math.max(0, rig.y - ground - 0.3), rig.yaw, p.fall)
+    this.shadows[2](rig, Math.max(0, rig.y - ground - 0.3), rig.yaw, display.fall)
     stage.r.render(this.scene, cam)
     stage.adapt(rawDt)
+    return display
   }
 }
