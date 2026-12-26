@@ -107,6 +107,17 @@ function forfeit(r, seat) {
   }
   r.paused = 0
 }
+// A leave can be durably marked between physics ticks. Settle it before
+// serving the next observation, with the exact same rules as a normal exit.
+// Reapplying this to an already eliminated participant is a no-op.
+export function settleDepartures(r) {
+  if (r.g.phase === 'live' || r.g.phase === 'count') {
+    for (const [seat, p] of r.players.entries()) {
+      if (p.left && (r.game === 'carry' || r.g.players[seat].hp > 0)) forfeit(r, seat)
+    }
+  }
+  return r
+}
 export function tickRoom(r, now) {
   const elapsed = Math.min(0.36, Math.max(0, (now - r.at) * 0.001))
   r.at = now

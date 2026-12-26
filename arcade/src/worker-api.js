@@ -1,6 +1,16 @@
 // The optional Sites deployment uses the same authority as the LAN server.
 // The database only holds short-lived room states, not user accounts.
-import { makeRoom, processRoom, packet, RoomError, EXPIRY_MS, AWAY_MS, operations } from './room.js'
+import {
+  makeRoom,
+  processRoom,
+  packet,
+  RoomError,
+  EXPIRY_MS,
+  AWAY_MS,
+  GRACE_MS,
+  operations,
+  settleDepartures,
+} from './room.js'
 const random = () => crypto.getRandomValues(new Uint32Array(1))[0]
 const id = () => crypto.randomUUID()
 function validate(message) {
@@ -16,6 +26,10 @@ function validate(message) {
 // world, overwrite another seat or cross into the next round. World and row
 // revisions are distinct so overlapping input writes cannot starve physics.
 async function syncSeat(db, op, match, seat, previousWorld, now) {
+  // Resuming a seat refreshes only the heartbeat if its input is unchanged.
+  // Do not reset a newer action that arrived during the handshake.
+  const resume = op.op === 'resume'
+  const seq = resume ? match.players[seat].seq : op.seq
   // Derived by processRoom from the authenticated roster, never client JSON.
   const path = '$.players[' + seat + ']'
   const sql = `UPDATE toy_rooms SET rev=rev+1,touched=MAX(touched,?),
@@ -31,7 +45,7 @@ async function syncSeat(db, op, match, seat, previousWorld, now) {
       AND coalesce(json_extract(body,'$.paused'),0)=0
       AND json_extract(body,'${path}.token')=?
       AND coalesce(json_extract(body,'${path}.left'),0)=0
-      AND json_extract(body,'${path}.seq')<?
+      AND json_extract(body,'${path}.seq')${resume ? '=' : '<'}?
     RETURNING body`
   const saved = await db
     .prepare(sql)
@@ -43,14 +57,32 @@ async function syncSeat(db, op, match, seat, previousWorld, now) {
       now,
       JSON.stringify(match.players[seat].input),
       now,
-      op.seq,
+      seq,
       op.code,
-      op.round,
+      match.g.round,
       op.token,
-      op.seq,
+      seq,
     )
     .first()
-  if (saved) return packet(JSON.parse(saved.body), seat, now)
+  if (saved) return packet(settleDepartures(JSON.parse(saved.body)), seat, now, resume)
+}
+// In play, seat indexes are fixed. A closing tab must not compete against
+// every animation poll. Commit the whole tick if possible, otherwise mark
+// this seat alone. Bumping world prevents an earlier tick reviving the seat.
+// The next read resolves the forfeit before simulation or presentation.
+function commitDeparture(db, op, match, seat, revision, now) {
+  const path = '$.players[' + seat + ']'
+  const sql = `UPDATE toy_rooms SET rev=rev+1, touched=MAX(touched,?),
+    body=CASE WHEN rev=? THEN ? ELSE json_set(body,
+      '$.world',rev+1,'$.rev',rev+1,'$.touched',MAX(touched,?),
+      '${path}.left',json('true')) END
+    WHERE code=? AND json_extract(body,'$.g.round')=?
+      AND json_extract(body,'${path}.token')=?
+      AND coalesce(json_extract(body,'${path}.left'),0)=0`
+  return db
+    .prepare(sql)
+    .bind(now, revision, JSON.stringify(match), now, op.code, match.g.round, op.token)
+    .run()
 }
 export async function dispatch(db, op, when = Date.now) {
   validate(op)
@@ -71,27 +103,33 @@ export async function dispatch(db, op, when = Date.now) {
     }
     throw new RoomError('busy')
   }
-  // Lobby, end, timeouts and membership changes require a complete CAS.
+  // Lobby, rematches, timeouts and seat changes in the lobby require a full CAS.
   // Routine play needs only one read and one guarded write per client.
   for (let attempt = 0; attempt < 10; attempt++) {
     const row = await db.prepare('SELECT rev,body FROM toy_rooms WHERE code=?').bind(op.code).first()
     if (!row) throw new RoomError('missing')
-    const match = JSON.parse(row.body)
-    const now = Math.max(match.at, when())
+    const match = settleDepartures(JSON.parse(row.body))
+    const now = Math.max(match.at, match.touched, when())
+    const leaving =
+      op.op === 'leave' && match.g.phase !== 'lobby'
+        ? match.players.findIndex((p) => p.token === op.token && !p.left)
+        : -1
+    const resume = op.op === 'resume'
     const active =
-      op.op === 'sync' &&
-      op.round === match.g.round &&
+      (resume || (op.op === 'sync' && op.round === match.g.round && Number.isSafeInteger(op.seq))) &&
       (match.g.phase === 'live' || match.g.phase === 'count') &&
       !match.paused &&
-      Number.isSafeInteger(op.seq) &&
       now - match.touched <= EXPIRY_MS
     const owner = active ? match.players.findIndex((p) => p.token === op.token && !p.left) : -1
-    if (owner >= 0 && op.seq <= match.players[owner].seq && now - match.players[owner].last < 2000)
+    if (!resume && owner >= 0 && op.seq <= match.players[owner].seq && now - match.players[owner].last < 2000)
       return packet(match, owner, now)
     const quick =
       owner >= 0 &&
-      op.seq > match.players[owner].seq &&
-      match.players.every((p) => p.left || now - p.last < AWAY_MS)
+      (resume || op.seq > match.players[owner].seq) &&
+      match.players.every(
+        (p, i) =>
+          p.left || match.g.players[i]?.hp === 0 || now - p.last < (match.count === 2 ? AWAY_MS : GRACE_MS),
+      )
     const previousWorld = match.world ?? match.rev
     const seat = processRoom(match, op, now, id, random)
     if (quick && !match.paused && match.g.phase !== 'end') {
@@ -100,6 +138,11 @@ export async function dispatch(db, op, when = Date.now) {
       continue
     }
     match.world = match.rev
+    if (leaving >= 0) {
+      const saved = await commitDeparture(db, op, match, leaving, row.rev, now)
+      if (saved.meta.changes) return { left: true }
+      continue
+    }
     const update = match.closed
       ? db.prepare('DELETE FROM toy_rooms WHERE code=? AND rev=?').bind(op.code, row.rev)
       : db

@@ -6,6 +6,7 @@ import { Controls } from './controls.js'
 import { Mechanism } from './sound.js'
 import { HUD } from './hud.js'
 import { Replay } from './replay.js'
+import { ActionCues } from './action-cues.js'
 import { createFoyer, record } from './foyer.js'
 import { clamp, damp, distance } from './world.js'
 import { reconcile } from './reconcile.js'
@@ -50,6 +51,7 @@ const snd = new Mechanism()
 const ctl = new Controls(snd, onAction, () => settings(true), announce)
 const hud = new HUD(ctl, snd)
 const replay = new Replay(snd)
+const cues = new ActionCues(snd)
 let sensitivity = Number(read('cw-look', true)) || 1,
   quality = read('cw-quality', true) || 'auto'
 ctl.sensitivity = sensitivity
@@ -330,6 +332,7 @@ async function enter(mode, code = '', token, options = {}) {
 function beginRound(p) {
   clearTimeout(ending)
   replay.reset(p.round)
+  cues.reset()
   dismiss()
   visible('loading', false)
   foyer.pause()
@@ -393,12 +396,14 @@ function accept(p) {
     }
     if (!training) replay.clip.effect(e)
     const mine = e.who === p.me.id
+    if (mine && !training && (e.type === 'roll' || e.type === 'draw')) continue
+    const played = mine && cues.confirm(p, e)
     const pos = e.type === 'fire' ? e.from : e
     const dist = distance(aimers[p.me.id], pos)
-    snd.event(e, mine ? 1 : Math.max(0.075, 1 - dist / 18))
+    snd.event(e, mine ? 1 : Math.max(0.075, 1 - dist / 18), played)
     if (e.type === 'roll') stage.burst(new Vector3(e.x, 0.24, e.z), 7, 0xe6b579, 0.21)
     if (e.type === 'fire') {
-      stage.projectile(e, mine)
+      stage.projectile(e, mine, played)
       if (e.hit === p.me.id && e.result !== 'shield') {
         hud.hit = performance.now() + 260
         advise('被击中，快找掩体！', 1050)
@@ -482,6 +487,7 @@ function loop(time) {
     hud.carry(shown || f, mountain, time)
   } else {
     reconcile(actors, aimers, f, input, dt, ownLead, elapsed, animTime, age, ctl, training)
+    if (!training) cues.pose(f, actors[f.me.id], input, stage, age(ctl.firedAt))
     stage.frame(actors, f.me.id, presentedTime, dt, ctl, raw)
     if (!training && !f.paused && (f.phase === 'live' || (f.phase === 'end' && age(finishedAt) < 0.72)))
       replay.clip.capture(dt, presentedTime, actors, ctl)

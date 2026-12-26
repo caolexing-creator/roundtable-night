@@ -535,3 +535,107 @@ test('the standalone release embeds every local asset and the LAN archive matche
   assert.ok(Buffer.from(files['Clockwork-LAN/server.cjs']).equals(await readFile('server.cjs')))
   assert.ok(Buffer.from(files['Clockwork-LAN/dist/app.js']).equals(await readFile('dist/app.js')))
 })
+for (const [game, count] of [
+  ['clock', 5],
+  ['carry', 2],
+]) {
+  test('a live poll cannot block or undo simultaneous departures · ' + game, { skip: !dbReady }, async () => {
+    const db = await database()
+    let now = 1750000000000
+    const send = (op, body = {}) => dispatch(db, { op, ...body }, () => now)
+    try {
+      const host = await send('create', { game, count })
+      const { code } = host,
+        guests = []
+      for (let i = 1; i < count; i++) {
+        const guest = await send('join', { code })
+        guests.push(guest)
+        await send('ready', { code, token: guest.token, round: 1, ready: true })
+      }
+      const { round } = await send('start', { code, token: host.token, round: 1 })
+      const poll = (seq) => send('sync', { code, round, token: host.token, seq, input: { act: 1 } })
+      for (let seq = 1; seq < 14; seq++) {
+        now += 278
+        await poll(seq)
+      }
+      now += 50
+      const n = db.queries
+      const [frame, ...out] = await Promise.all([
+        poll(14),
+        ...guests.map((g) => send('leave', { code, token: g.token })),
+        poll(15),
+      ])
+      const last = out.pop()
+      assert.ok(out.every((r) => r.left === true))
+      assert.equal(
+        db.queries - n,
+        2 * (count + 1),
+        'each simultaneous departure needs just one read and write',
+      )
+      assert.equal(frame.phase, 'live')
+      assert.equal(last.phase, 'end')
+      assert.equal(last.winner, game === 'clock' ? 'win' : 'loss')
+      assert.equal(last.gone, true)
+      assert.equal(last.reason, 'left')
+      if (game === 'clock') {
+        assert.equal(last.alive, 1)
+        assert.equal(last.results.filter((s) => s.hp > 0).length, 1)
+      }
+      for (const g of guests) await assert.rejects(send('resume', { code, token: g.token }), /lost/)
+      const check = await send('resume', { code, token: host.token })
+      assert.equal(check.phase, 'end')
+      assert.equal(check.winner, last.winner)
+      assert.ok(check.roster.slice(1).every((p) => p.away))
+      await assert.rejects(send('again', { code, round, token: host.token }), /missing/)
+    } finally {
+      db.close()
+    }
+  })
+}
+test(
+  'briefly absent seats can resume a moving five-player room without blocking their peers',
+  { skip: !dbReady },
+  async () => {
+    const db = await database()
+    let now = 2000
+    try {
+      const request = (op, p = {}) => dispatch(db, { op, ...p }, () => now)
+      const host = await request('create', { count: 5 })
+      const { code } = host,
+        clients = [host]
+      for (let i = 1; i < 5; i++) {
+        const s = await request('join', { code })
+        await request('ready', { code, token: s.token, round: 1, ready: true })
+        clients.push(s)
+      }
+      const { round } = await request('start', { code, token: host.token, round: 1 })
+      const send = (seat, seq) =>
+        request('sync', { code, round, seq, token: clients[seat].token, input: { act: 1 } })
+      for (let i = 1; i <= 30; i++) {
+        now += 289
+        const reads = db.queries
+        const players = await Promise.all([0, 1, 2, 3].map((seat) => send(seat, i)))
+        assert.equal(db.queries - reads, 8)
+        assert.ok(players.every((p) => !p.paused && !p.gone))
+      }
+      const reads = db.queries
+      const [a, b] = await Promise.all([send(0, 31), request('resume', { code, token: clients[4].token })])
+      assert.equal(db.queries - reads, 4)
+      assert.equal(a.token, undefined)
+      assert.equal(b.token, clients[4].token)
+      assert.equal(b.seat, 4)
+      assert.equal(b.phase, 'live')
+      assert.equal(b.ack, -1)
+      const [newer, resumed] = await Promise.all([
+        send(4, 1),
+        request('resume', { code, token: clients[4].token }),
+      ])
+      assert.equal(newer.ack, 1)
+      assert.equal(resumed.ack, 1)
+      assert.equal(resumed.token, clients[4].token)
+      await assert.rejects(request('resume', { code, token: 'not-a-member' }), /lost/)
+    } finally {
+      db.close()
+    }
+  },
+)

@@ -72,13 +72,15 @@ export class Mechanism {
     this.hit(2820, 2120, 0.064, v * 0.29, 0, 'noise')
     this.hit(1200, 938, 0.135, v * 0.8, 0.105, 'sine')
   }
-  event(e, volume) {
+  event(e, volume, played = false) {
     const v = volume
     if (e.type === 'fire') {
-      this.hit(185, 58, 0.32, 0.67 * v, 0, 'triangle')
-      this.hit(3200, 100, 0.21, 0.85 * v, 0, 'noise')
-      this.hit(790, 190, 0.135, 0.17 * v, 0.025)
-      this.clack(0.19 * v, 0.158)
+      if (!played) {
+        this.hit(185, 58, 0.32, 0.67 * v, 0, 'triangle')
+        this.hit(3200, 100, 0.21, 0.85 * v, 0, 'noise')
+        this.hit(790, 190, 0.135, 0.17 * v, 0.025)
+        this.clack(0.19 * v, 0.158)
+      }
       if (e.result === 'toy') {
         this.hit(270, 96, 0.34, 0.28 * v, 0.122, 'triangle')
         this.clack(0.3 * v, 0.142)

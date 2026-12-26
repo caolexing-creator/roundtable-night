@@ -246,9 +246,12 @@ export class Stage {
     }
     return target
   }
-  projectile(e, local) {
-    if (this.players[e.who]) this.players[e.who].kick = this.t
+  recoil(who, local) {
+    if (this.players[who]) this.players[who].kick = this.t
     if (local) this.jolt = 1
+  }
+  projectile(e, local, played = false) {
+    if (!played) this.recoil(e.who, local)
     const a = new T.Vector3(e.from.x, e.from.y, e.from.z),
       b = new T.Vector3(e.to.x, e.to.y, e.to.z)
     const dir = b.clone().sub(a),
