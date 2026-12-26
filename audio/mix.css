@@ -1,0 +1,80 @@
+.table-mix {
+  display: grid;
+  padding: 0 17px 11px;
+  border: 1px solid #ffffff26;
+  border-radius: 10px;
+  background: #171d34;
+  font: 500 15px/1.5 system-ui, sans-serif;
+  color: #f7edda;
+}
+.guide ~ .table-mix {
+  margin: 14px 24px 0;
+}
+.table-mix .mix-toggle {
+  gap: 13px;
+  margin: 0 -9px 5px;
+  padding: 0 9px;
+  border-bottom: 1px solid #ffffff17;
+  border-radius: 7px;
+  min-height: 48px;
+  font-size: 16px;
+}
+.mix-toggle .glyph {
+  color: var(--gold);
+}
+.mix-toggle .mix-switch {
+  margin-left: auto;
+  border: 1px solid #ffffff38;
+  padding: 3px;
+  width: 38px;
+  border-radius: 12px;
+  background: #353d55;
+}
+.mix-switch::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  display: block;
+  border-radius: 50%;
+  background: #e2e3ea;
+}
+.mix-toggle[aria-pressed="true"] .mix-switch {
+  background: var(--gold);
+}
+.mix-toggle[aria-pressed="true"] .mix-switch::before {
+  margin-left: auto;
+  background: #171d34;
+}
+.table-mix .mix-level {
+  display: grid;
+  grid-template-columns: 5em minmax(0, 1fr) 3em;
+  align-items: center;
+  gap: 8px;
+  color: #e9e8ef;
+  font-size: 14px;
+  margin: 0;
+}
+.mix-level input {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  margin: 0;
+  accent-color: var(--gold);
+  cursor: pointer;
+}
+.mix-level output {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--gold);
+}
+.mix-level input:disabled {
+  cursor: default;
+}
+.mix-toggle[aria-pressed="false"] ~ .mix-level,
+.mix-level input:disabled + output {
+  color: #acaec0;
+}
+@media (max-width: 360px) {
+  .table-mix { padding-inline: 11px; }
+  .guide ~ .table-mix { margin-inline: 12px; }
+}
