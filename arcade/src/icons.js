@@ -1,0 +1,42 @@
+const paths = {
+  card: 'M2 5h20v14H2zM2 9h20M6 14h4',
+  forward: 'M3 12h17m-7-7 7 7-7 7M15 8v8m2-6v4',
+  caret: 'm9 6 6 6-6 6',
+  book: 'M12 6v14C9 18 6 17 2 18V4c4-1 7 0 10 2Zm0 0c3-2 6-3 10-2v14c-4-1-7 0-10 2',
+  group: 'M4 21v-2c0-3 2-5 6-5s6 2 6 5v2M14 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M16 4q6 3 0 7M18 14q4 1 4 6',
+  clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 3',
+  play: 'M6 4v16l13-8z',
+  route: 'm2 19 7-14 5 7 3-4 5 11ZM6 11l3 2 2-3',
+  jump: 'M3 21h18M12 16V3M5 10l7-7 7 7',
+  brace: 'M12 2 4 5v8q0 5 8 9 8-4 8-9V5zM8 12l3 3 5-6',
+  watch: 'M2 12q10-15 20 0-10 15-20 0ZM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
+  check: 'm4 12 5 5L20 6',
+  swap: 'm7 8 5-5 5 5M7 16l5 5 5-5M5 12h14',
+  home: 'M2 11 12 3l10 8M5 10v11h14V10M10 21v-7h4v7',
+  key: 'M12 12V22M9 18h6M9.5 9a4.5 4.5 0 1 1 0-4l2.5 3 2.5-3a4.5 4.5 0 1 1 0 4L12 7z',
+  room: 'M4 21V3h11v4M4 21h12v-3M9 12h12M15 6v12',
+  pad: 'M3 4h18v16H3zM7 8h1m3.5 0h1M16 8h1M7 12h1m3.5 0h1M16 12h1M7 16h1m3.5 0H17',
+  scope: 'M12 1v6m0 10v6M1 12h6m10 0h6M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0M12 12h.1',
+  focus: 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+  volume: 'M2 9h5l5-5v16l-5-5H2ZM16 8c2 2 2 6 0 8M19 4c4 5 4 11 0 16',
+  mute: 'M2 9h5l5-5v16l-5-5H2ZM16 9l6 6m0-6-6 6',
+  moon: 'M20 15a9 9 0 0 1-11-12A9.5 9.5 0 1 0 20 15ZM18 3v6m-3-3h6',
+  help: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M9 9a3 3 0 1 1 4 2.8q-1 .5-1 2M12 17h.1',
+  roll: 'M6 6c3-4 12-4 15 1m-18 7q0-5 5-7c5-2 11 1 11 6q0 7-7 7c-5 0-7-5-3-8q3-2 5 1M2 20h3',
+  menu: 'M3 6h18M3 12h18M3 18h18',
+  bolt: 'M7 5l5-3 5 3v14H7zM7 8h10M6 22h12',
+  mouse: 'M5 9a7 7 0 1 1 14 0v6a7 7 0 1 1-14 0zM12 6v4',
+  sleep: 'M12 4h8l-8 8h8M3 13h7l-7 7h7',
+  share: 'M10 5H4v15h16v-6M14 6l3-3 3 3m-3-2v9H9',
+  pulse: 'M1 12h4l3-8 5 16 3-11 2 3h5',
+  close: 'M5 5l14 14M19 5L5 19',
+  copy: 'M4 16V4h12M8 8h12v12H8z',
+  screen: 'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6',
+  person: 'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2c0-7 16-7 16 0v2',
+  star: 'M12 2l2.8 7.2L22 12l-7.2 2.8L12 22l-2.8-7.2L2 12l7.2-2.8Z',
+}
+export const svg = (k) =>
+  '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+  paths[k] +
+  '"/></svg>'
+export const icon = (k) => '<i>' + svg(k) + '</i>'

@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#0c1322" />
+    <meta name="referrer" content="no-referrer" />
+    <title>圆桌密令 · 动作剧场</title>
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main id="game">
+      <section id="hall" aria-labelledby="welcome">
+        <div class="atlas-host" id="atlas" aria-hidden="true"></div>
+        <div class="hall-vignette"></div>
+        <header class="mast">
+          <div class="wordmark"><img src="mark.svg" alt="" />圆桌密令<span></span></div>
+          <div class="row">
+            <button id="more"><i data-icon="menu"></i>更多</button>
+            <button class="portrait" id="account" title="编辑名片" aria-label="编辑名片"></button>
+          </div>
+        </header>
+        <h1 class="welcome"><span id="welcome">今晚玩哪一局？</span></h1>
+        <nav class="gateways" aria-label="选择游戏">
+          <button data-act="choose" data-game="clock">
+            <span class="dest"><strong>发条特工</strong><small>2–5 人 · 2–3 分钟</small></span>
+          </button>
+          <button data-act="choose" data-game="carry">
+            <span class="dest"><strong>午夜抬棺</strong><small>2 人 · 1–3 分钟</small></span>
+          </button>
+          <button data-act="choose" data-game="classic">
+            <span class="dest"><strong>经典桌游</strong><small>原大厅 · 3 款游戏</small></span>
+          </button>
+        </nav>
+        <footer class="lobby-foot">
+          <button id="join"><i data-icon="card"></i>输入房间号加入<i data-icon="forward"></i></button>
+        </footer>
+        <button id="restore-config" hidden>返回开桌</button>
+      </section>
+      <section id="match" hidden>
+        <canvas id="view" aria-label="第三人称动作游戏"></canvas>
+        <div class="edge"></div>
+        <div id="damage"></div>
+        <div id="hud">
+          <div id="top">
+            <div class="status plate">
+              <i data-icon="key" id="role-icon"></i>
+              <div class="stats">
+                <div class="row">
+                  <button type="button" id="skin" aria-label="标记自己的位置"></button>
+                  <span id="mode">伪装中</span>
+                </div>
+                <div id="hp">
+                  <span></span>
+                  <span></span>
+                </div>
+              </div>
+            </div>
+            <div class="middle">
+              <div id="clock" class="num plate">02:30</div>
+              <div class="plate" id="alive" hidden></div>
+              <div id="sandbox" class="plate" hidden>动作练习</div>
+            </div>
+            <div class="row" id="match-actions">
+              <button id="pointer" class="utility rim" aria-label="锁定鼠标" title="锁定鼠标 (V)">
+                <i data-icon="mouse"></i>
+              </button>
+              <button class="utility sound rim" title="音效" aria-label="音效">
+                <i data-icon="volume"></i>
+              </button>
+              <button id="menu" class="utility rim" title="游戏菜单" aria-label="游戏菜单">
+                <i data-icon="menu"></i>
+              </button>
+            </div>
+          </div>
+          <div id="warm" class="strip" hidden></div>
+          <button id="signal" type="button" data-level="0" class="plate" hidden>
+            <i data-icon="pulse"></i>
+            <span id="band">静默</span>
+            <span class="wave">
+              <b></b>
+              <b></b>
+              <b></b>
+            </span>
+          </button>
+          <div id="you" hidden>你</div>
+          <div id="beat" class="plate" hidden>
+            <div><b id="beat-key">Q</b><span id="beat-word"></span></div>
+            <div id="beat-track"><i></i></div>
+          </div>
+          <div class="plate" id="route" hidden>
+            <div><span id="place"></span><strong id="meters"></strong></div>
+            <div class="track"><i id="pass"></i><b></b><b></b><b></b></div>
+            <div class="balance">
+              <span id="balance-text">平稳</span>
+              <div class="track"><i id="risk"></i></div>
+            </div>
+          </div>
+          <div class="seat-pointer" id="front" hidden>前</div>
+          <div class="seat-pointer" id="rear" hidden>后</div>
+          <div id="watch-mask" hidden></div>
+          <div id="reticle">
+            <i></i>
+            <i></i>
+            <i></i>
+            <i></i>
+            <b></b>
+          </div>
+          <div id="indicator"></div>
+          <div id="hitmark"></div>
+          <div id="context" class="strip" hidden></div>
+          <div id="foot">
+            <div class="plate ammo">
+              <div class="row">
+                <i data-icon="bolt"></i>
+                <b id="ammo" class="num"></b>
+                <span id="clip">/ 4</span>
+                <em></em>
+                <i data-icon="roll"></i>
+                <div id="energy">
+                  <b></b>
+                  <b></b>
+                </div>
+              </div>
+            </div>
+            <div id="keytips" class="plate"></div>
+          </div>
+          <div id="touch">
+            <div id="joystick"><div id="knob"></div></div>
+            <button id="dodge" class="touchkey"><i data-icon="roll"></i><span>翻滚</span></button>
+            <button id="trigger" class="touchkey"><i data-icon="scope"></i><span>射击</span></button>
+            <button id="aim" class="touchkey">
+              <i data-icon="focus"></i>
+              <span>举枪</span>
+            </button>
+            <button id="copyact" class="touchkey"><i data-icon="star"></i><span>模仿</span></button>
+            <button id="blend" class="touchkey"><i data-icon="key"></i>混入</button>
+            <button id="observe" class="touchkey"><i data-icon="watch"></i>观察</button>
+            <button id="sleep" class="touchkey">
+              <i data-icon="sleep"></i>
+              装睡
+            </button>
+          </div>
+          <div id="count" hidden>
+            <strong class="num"></strong>
+            <span></span>
+          </div>
+          <div id="offline" class="strip" hidden></div>
+        </div>
+      </section>
+      <div id="loading" hidden>
+        <div class="cog"><i data-icon="key"></i></div>
+        <span id="loadtext">玩具上弦中</span>
+      </div>
+      <dialog id="modal" aria-labelledby="dialog-title">
+        <div class="dialog-head">
+          <h2 id="dialog-title"></h2>
+          <div id="modal-extras"></div>
+          <button id="cross" class="utility" aria-label="关闭"><i data-icon="close"></i></button>
+        </div>
+        <div id="dialog-content"></div>
+      </dialog>
+      <div id="notice" role="status" aria-live="polite" hidden></div>
+    </main>
+    <noscript>请开启 JavaScript 后进入圆桌密令。</noscript>
+    <script src="app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+server.cjs
+Clockwork.html
+release/
+.wrangler/
+.DS_Store
+*.log
+assets/keyart.png
+.openai/
+.env
+.env.*

@@ -1,0 +1,5 @@
+*.cmd text eol=crlf
+*.command text eol=lf
+*.woff binary
+*.woff2 binary
+*.webp binary
